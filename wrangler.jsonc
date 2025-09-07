@@ -1,58 +1,75 @@
-// <docs-tag name="workflows-wrangler.json">
-//$schema: "node_modules/wrangler/config-schema.json"
 /**
- * For more details on how to configure Wrangler, refer to:
- * https://developers.cloudflare.com/workers/wrangler/configuration/
+ * Cloudflare IMAP Email Processing System Configuration
+ * 基于 Cron Triggers 的定时邮件处理系统（无 API 访问）
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "cloudflare-mail-processing",
 	"main": "src/index.ts",
-	"compatibility_date": "2024-10-22",
+	"compatibility_date": "2025-03-07",
+	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"head_sampling_rate": 1
 	},
-	/**
-	 * Smart Placement
-	 * Docs: https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
-	 */
-	// "placement": { "mode": "smart" }
-	/**
-	 * Bindings
-	 * Bindings allow your Worker to interact with resources on the Cloudflare Developer Platform, including
-	 * databases, object storage, AI inference, real-time communication and more.
-	 * https://developers.cloudflare.com/workers/runtime-apis/bindings/
-	 */
-	/**
-	 * Environment Variables
-	 * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
-	 */
-	// "vars": { "MY_VARIABLE": "production_value" }
-	/**
-	 * Note: Use secrets to store sensitive data.
-	 * https://developers.cloudflare.com/workers/configuration/secrets/
-	 */
-	/**
-	 * Static Assets
-	 * https://developers.cloudflare.com/workers/static-assets/binding/
-	 */
-	// "assets": { "directory": "./public/", "binding": "ASSETS" }
-	/**
-	 * Service Bindings (communicate between multiple Workers)
-	 * https://developers.cloudflare.com/workers/wrangler/configuration/#service-bindings
-	 */
-	// "services": [{ "binding": "MY_SERVICE", "service": "my-service" }]
-	// <docs-tag name="workflows-binding-wrangler.json">
+
+	// Cron Triggers 配置 - 定时执行邮件同步
+	"triggers": {
+		"crons": [
+			"0 */6 * * *"  // 每6小时执行一次邮件同步
+		]
+	},
+
+	// Workflows 配置 - 邮件获取工作流
 	"workflows": [
 		{
-			// name of your workflow
-			"name": "workflows-starter",
-			// binding name env.MYWORKFLOW
-			"binding": "MY_WORKFLOW",
-			// this is class that extends the Workflow class in src/index.ts
-			"class_name": "MyWorkflow"
+			"name": "email-fetch-workflow",
+			"binding": "EMAIL_WORKFLOW",
+			"class_name": "EmailFetchWorkflow"
 		}
-	]
-	// </docs-tag name="workflows-binding-wrangler.json">
+	],
+
+	// D1 数据库配置 - 存储邮件元数据
+	"d1_databases": [
+		{
+			"binding": "EMAIL_DB",
+			"database_name": "email-database",
+			"database_id": "your-d1-database-id"
+		}
+	],
+
+	// R2 对象存储配置 - 私有存储邮件附件
+	"r2_buckets": [
+		{
+			"binding": "EMAIL_ATTACHMENTS",
+			"bucket_name": "email-attachments"
+		}
+	],
+
+	// 环境变量配置（非敏感配置）
+	"vars": {
+		"MAX_EMAILS_PER_BATCH": "50",
+		"MAX_ATTACHMENT_SIZE_MB": "10",
+		"SYNC_TIMEOUT_MINUTES": "30",
+		"DEFAULT_SYNC_DAYS": "7"
+	}
+
+	// 敏感配置使用 wrangler secret 命令设置：
+	// wrangler secret put IMAP_HOST
+	// wrangler secret put IMAP_PORT
+	// wrangler secret put IMAP_USERNAME
+	// wrangler secret put IMAP_PASSWORD
+	// wrangler secret put IMAP_USE_SSL
+	// wrangler secret put DEFAULT_SYNC_DAYS
+	// wrangler secret put MAX_EMAILS_PER_BATCH
+	// wrangler secret put MAX_ATTACHMENT_SIZE_MB
+
+	// 示例部署命令：
+	// pnpm deploy
+	// wrangler secret put DATABASE_URL
+	// wrangler secret put IMAP_HOST
+	// wrangler secret put IMAP_PORT
+	// wrangler secret put IMAP_USERNAME
+	// wrangler secret put IMAP_PASSWORD
+	// wrangler secret put IMAP_USE_SSL
 }
-// </docs-tag name="workflows-wrangler.json">

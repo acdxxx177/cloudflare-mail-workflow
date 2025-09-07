@@ -1,0 +1,110 @@
+// Prisma schema for IMAP email processing system
+// 为基于 Cron Triggers 的 IMAP 邮件处理系统设计的数据库模型
+// 简化架构：无邮箱账户管理，配置通过环境变量
+
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 邮件信息模型
+// 存储解析后的邮件元数据和内容（简化版，无账户关联）
+model Email {
+  id            String @id @default(cuid())
+  messageId     String @unique // 邮件的 Message-ID
+  
+  // 邮件基本信息
+  subject       String?        // 邮件主题
+  from          String         // 发件人
+  to            String?        // 收件人 (JSON 数组格式)
+  cc            String?        // 抄送 (JSON 数组格式)
+  bcc           String?        // 密送 (JSON 数组格式)
+  date          DateTime       // 邮件日期
+  
+  // 邮件内容
+  textContent   String?        // 纯文本内容
+  htmlContent   String?        // HTML 内容
+  
+  // 邮件属性
+  folder        String         // 邮件夹 (inbox, sent, draft 等)
+  isRead        Boolean @default(false) // 是否已读
+  isFlagged     Boolean @default(false) // 是否标记
+  size          Int?           // 邮件大小 (字节)
+  
+  // 附件
+  attachments   EmailAttachment[]
+  
+  // 元数据
+  rawHeaders    String?        // 原始邮件头 (JSON 格式)
+  inReplyTo     String?        // 回复的邮件 ID
+  references    String?        // 引用的邮件 ID 列表
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@map("emails")
+  @@index([folder])
+  @@index([date])
+  @@index([messageId])
+}
+
+// 邮件附件模型
+// 存储附件的元数据和 R2 存储位置信息（私有存储）
+model EmailAttachment {
+  id          String @id @default(cuid())
+  
+  // 附件基本信息
+  filename    String         // 附件文件名
+  contentType String         // MIME 类型
+  size        Int            // 文件大小 (字节)
+  
+  // R2 私有存储信息
+  r2Key       String @unique // R2 存储的 key
+  r2Bucket    String         // R2 存储桶名称
+  
+  // 附件属性
+  contentId   String?        // Content-ID (用于内嵌图片等)
+  disposition String?        // Content-Disposition (attachment/inline)
+  
+  // 关联邮件
+  emailId     String
+  email       Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  
+  @@map("email_attachments")
+  @@index([emailId])
+  @@index([r2Key])
+}
+
+// 同步历史记录模型
+// 记录每次邮箱同步操作的详细信息（简化版，无账户关联）
+model SyncHistory {
+  id          String @id @default(cuid())
+  
+  // 同步参数
+  folder      String         // 同步的邮件夹
+  startDate   DateTime?      // 同步开始日期
+  endDate     DateTime?      // 同步结束日期
+  
+  // 同步结果
+  status      String         // 同步状态: PENDING, RUNNING, COMPLETED, FAILED, CANCELLED
+  totalEmails Int @default(0) // 总邮件数
+  newEmails   Int @default(0) // 新增邮件数
+  errorCount  Int @default(0) // 错误数量
+  errorMessage String?       // 错误信息
+  
+  // 时间记录
+  startedAt   DateTime @default(now()) // 开始时间
+  completedAt DateTime?      // 完成时间
+  duration    Int?           // 执行时长 (秒)
+  
+  @@map("sync_histories")
+  @@index([startedAt])
+}
+
